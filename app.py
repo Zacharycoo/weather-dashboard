@@ -7,6 +7,7 @@ from flask import Flask, jsonify, render_template, request, url_for
 
 from weather import (
     GEOCODING_URL,
+    api_request,
     get_city_coordinates,
     get_weather,
     get_weather_description,
@@ -322,7 +323,7 @@ def autocomplete():
         ]
 
     try:
-        response = requests.get(
+        response = api_request(
             GEOCODING_URL,
             params={
                 "name": query,

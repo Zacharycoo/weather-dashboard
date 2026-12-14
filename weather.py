@@ -1,11 +1,50 @@
+import os
 import requests
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
+PROXY_URL = os.getenv("WEATHER_PROXY_URL", "").rstrip("/")
+PROXY_SECRET = os.getenv("PROXY_SECRET", "")
+
+
+def api_request(url, params, timeout=10):
+    """Send API requests through Cloudflare when configured."""
+
+    if PROXY_URL or PROXY_SECRET:
+        if not PROXY_URL or not PROXY_SECRET:
+            raise requests.RequestException(
+                "Incomplete weather proxy configuration"
+            )
+
+        endpoints = {
+            GEOCODING_URL: "/geocoding",
+            FORECAST_URL: "/forecast"
+        }
+
+        if url not in endpoints:
+            raise ValueError("Unsupported weather API endpoint")
+
+        return requests.get(
+            PROXY_URL + endpoints[url],
+            params=params,
+            headers={
+                "Authorization": f"Bearer {PROXY_SECRET}"
+            },
+            timeout=timeout,
+            allow_redirects=False
+        )
+
+    # Allow direct API access during local development.
+    return requests.get(
+        url,
+        params=params,
+        timeout=timeout
+    )
+
 
 def get_city_coordinates(city):
-    response = requests.get(
+    response = api_request(
         GEOCODING_URL,
         params={
             "name": city,
@@ -32,7 +71,7 @@ def get_city_coordinates(city):
 
 
 def get_weather(latitude, longitude):
-    response = requests.get(
+    response = api_request(
         FORECAST_URL,
         params={
             "latitude": latitude,

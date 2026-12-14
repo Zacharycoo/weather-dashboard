@@ -17,3 +17,9 @@ env/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Cloudflare Worker
+.wrangler/
+.dev.vars
+.dev.vars.*
+node_modules/
