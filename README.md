@@ -170,12 +170,17 @@ pip install -r requirements.txt
 ```bash
 python app.py
 ```
+### 4. Open the Local Dashboard
 
-### 4. Open the Dashboard
-
-Visit:
+After starting the Flask application, open your browser and visit:
 
 http://127.0.0.1:5000
+
+This address only works while the application is running on your local computer.
+
+To access the publicly hosted version without installing or running the application, visit:
+
+[Launch Live Weather Dashboard](https://weather-dashboard-n5no.onrender.com)
 
 Local development uses the Open-Meteo API directly when neither proxy environment variable is configured. A Cloudflare account or production authentication token is not required to run the application locally.
 
