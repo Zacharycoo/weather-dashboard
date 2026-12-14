@@ -1,8 +1,10 @@
 # Python Weather Dashboard
 
-A responsive weather dashboard built with Python, Flask, HTML, CSS, and JavaScript. The application retrieves real-time weather conditions and a five-day forecast using the Open-Meteo API.
+A responsive weather dashboard built with Python, Flask, HTML, CSS, and JavaScript. The application retrieves current weather conditions and a five-day forecast using the Open-Meteo API.
 
 The dashboard features dynamic weather-themed backgrounds, interactive city search, custom weather icons, and a responsive interface designed for desktop, tablet, and mobile devices.
+
+The production application uses a Cloudflare Worker as an authenticated API proxy, providing caching, persistent rate limiting, and automatic cooldown protection to improve reliability and reduce unnecessary external API requests.
 
 ## Live Demo
 
@@ -21,6 +23,30 @@ Try the Weather Dashboard online:
 - **Error Handling:** Provides a custom error page for invalid locations, including spelling suggestions when available.
 - **Responsive Design:** Supports desktop, tablet, and mobile screen sizes.
 
+## API Protection and Reliability
+
+- **Authenticated API Proxy:** Routes production weather and geocoding requests through a Cloudflare Worker.
+- **Weather Caching:** Caches successful weather responses for up to 15 minutes.
+- **Geocoding Caching:** Caches successful location lookup responses for up to 24 hours.
+- **Global Rate Limiting:** Limits outgoing Open-Meteo requests across all website visitors.
+- **Persistent Request Counters:** Uses Cloudflare Durable Objects and SQLite storage to preserve rate-limit counters across restarts.
+- **Automatic Cooldown:** Temporarily suspends outgoing API requests when Open-Meteo returns an HTTP 429 response.
+- **Secure Credential Management:** Stores authentication credentials outside the source code using environment variables and Cloudflare secrets.
+- **Dedicated Health Endpoint:** Allows Render to monitor application availability without requesting external weather data.
+- **On-Demand Requests:** Retrieves weather information when needed instead of continuously polling external APIs.
+
+### API Rate Limits
+
+| Time Period | Maximum Outgoing Requests |
+|---|---:|
+| Per Minute | 60 |
+| Per Hour | 500 |
+| Per Day | 2,000 |
+
+Cached responses can be returned without consuming the outgoing API request allowance.
+
+These protections reduce the likelihood of exceeding external API limits but cannot guarantee uninterrupted upstream availability.
+
 ## Technologies Used
 
 | Technology | Purpose |
@@ -29,10 +55,17 @@ Try the Weather Dashboard online:
 | Flask | Web framework and routing |
 | HTML5 | Page structure |
 | CSS3 | Styling, responsive layouts, and weather themes |
-| JavaScript | Interactive city search and autocomplete |
+| JavaScript | Interactive city search, autocomplete, and API proxy logic |
 | Open-Meteo API | Weather forecasts and geocoding |
 | Requests | HTTP requests to external APIs |
 | Jinja2 | Dynamic HTML templates |
+| Cloudflare Workers | Authenticated API proxy and caching |
+| Cloudflare Durable Objects | Persistent global rate limiting |
+| SQLite | Request counter and cooldown storage |
+| Wrangler | Cloudflare development, testing, and deployment |
+| Gunicorn | Production WSGI server |
+| Render | Production application hosting |
+| Git and GitHub | Version control and source code management |
 
 ## Screenshots
 
@@ -60,6 +93,30 @@ Try the Weather Dashboard online:
 
 ![Mobile View](screenshots/MobileView.png)
 
+## System Architecture
+
+```text
+Website Visitor
+       |
+       v
+Render (Flask / Gunicorn)
+       |
+       | Authenticated HTTP Request
+       v
+Cloudflare Worker
+       |
+       +-- Authentication
+       +-- Response Cache
+       +-- Persistent Rate Limiter
+       +-- Automatic Cooldown
+       |
+       | Request When Fresh Data Is Needed
+       v
+Open-Meteo API
+```
+
+Render health checks are handled separately through the `/health` endpoint and do not generate external API requests.
+
 ## Project Structure
 
 ```text
@@ -69,6 +126,11 @@ Weather Dashboard/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
+├── cloudflare-worker/
+│   ├── worker.js
+│   ├── wrangler.jsonc
+│   ├── test-worker.js
+│   └── wrangler.test.jsonc
 ├── templates/
 │   ├── index.html
 │   └── error.html
@@ -84,6 +146,8 @@ Weather Dashboard/
     └── Project screenshots
 ```
 
+Local secret files and Cloudflare runtime data are excluded from version control.
+
 ## Installation
 
 ### 1. Clone the Repository
@@ -92,8 +156,6 @@ Weather Dashboard/
 git clone https://github.com/Zacharycoo/weather-dashboard.git
 cd weather-dashboard
 ```
-
-GitHub username Zacharycoo.
 
 ### 2. Install Dependencies
 
@@ -115,20 +177,75 @@ Visit:
 
 http://127.0.0.1:5000
 
+Local development uses the Open-Meteo API directly when neither proxy environment variable is configured. A Cloudflare account or production authentication token is not required to run the application locally.
+
+## Production Configuration
+
+The production application is hosted on Render using Gunicorn.
+
+The following environment variables enable the Cloudflare API proxy:
+
+| Environment Variable | Purpose |
+|---|---|
+| `WEATHER_PROXY_URL` | Base URL of the deployed Cloudflare Worker |
+| `PROXY_SECRET` | Private authentication token shared between Render and Cloudflare |
+
+The authentication token is stored as a Cloudflare Worker secret and a Render environment variable.
+
+Production credentials must never be committed to GitHub.
+
+### Production Start Command
+
+```bash
+gunicorn app:app
+```
+
+### Health Check Endpoint
+
+```text
+/health
+```
+
+The health endpoint returns HTTP 200 without making external API requests.
+
 ## How It Works
 
 1. The user enters a city name or selects a location from autocomplete suggestions.
 2. The application obtains the selected location's latitude and longitude.
-3. Flask requests weather information from the Open-Meteo API.
-4. The application processes current conditions and forecast data.
-5. Jinja2 renders the weather information into the dashboard.
-6. The interface displays weather-specific icons and automatically selects the appropriate background.
+3. In production, Flask sends authenticated requests through the Cloudflare Worker.
+4. The Worker checks whether a cached response is available.
+5. If fresh data is needed, the Worker checks the persistent rate limiter and cooldown status before contacting Open-Meteo.
+6. Successful API responses are cached and returned to Flask.
+7. The application processes current conditions and forecast data.
+8. Jinja2 renders the weather information into the dashboard.
+9. The interface displays weather-specific icons and automatically selects the appropriate background.
 
 If a location cannot be found, the application displays a custom error page with a possible spelling correction when one is available.
+
+## Testing and Validation
+
+A separate Cloudflare Worker test harness is included to validate the rate-limiting system without consuming live weather API requests during isolated limiter tests.
+
+| Test | Result |
+|---|---|
+| Normal request handling | Passed |
+| Cache behavior | Passed |
+| Per-minute rate limit | Passed |
+| Per-hour rate limit | Passed |
+| Per-day rate limit | Passed |
+| Expired request counter cleanup | Passed |
+| Cooldown enforcement | Passed |
+| Automatic cooldown recovery | Passed |
+| Cooldown persistence after restart | Passed |
+| Request counter persistence after restart | Passed |
+
+The production deployment was also validated through successful website requests, Render health checks, and Cloudflare traffic metrics.
 
 ## API
 
 This project uses the free [Open-Meteo API](https://open-meteo.com/) for weather data and location lookup.
+
+Production requests are routed through Cloudflare to reduce unnecessary API usage and improve application reliability.
 
 ## Future Improvements
 
@@ -136,6 +253,9 @@ This project uses the free [Open-Meteo API](https://open-meteo.com/) for weather
 - Allow users to save favorite cities.
 - Add an hourly weather forecast.
 - Provide temperature unit switching between Fahrenheit and Celsius.
+- Implement per-visitor rate limiting.
+- Add autocomplete request debouncing.
+- Provide clearly labeled cached weather data when the upstream API is temporarily unavailable.
 
 ## Author
 
