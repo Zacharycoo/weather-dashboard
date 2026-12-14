@@ -266,13 +266,14 @@ def home():
         IndexError,
         AttributeError
     ):
+        app.logger.exception("Failed to retrieve weather data")
         return show_error(
             title="Weather Unavailable",
             message="We couldn't load the weather for this location. Please try again shortly.",
             city=city,
             status=503
         )
-
+    
     display_city = ", ".join(
         part for part in (
             location["name"],
